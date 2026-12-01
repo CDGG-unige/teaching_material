@@ -78,7 +78,7 @@ print(myplot)
 
 #save my plot
 #you will need to change the "common-disease-genomics-data" part of the path to your data directory.
-ggsave("../../test-data/BMI_histogram.png", plot = myplot, width = 8, height = 6, dpi = 300)
+ggsave("../../test-data3/BMI_histogram.png", plot = myplot, width = 8, height = 6, dpi = 300)
 
 ```
 
@@ -88,6 +88,7 @@ ggsave("../../test-data/BMI_histogram.png", plot = myplot, width = 8, height = 6
 #Session 3. importing genotype data
 #import synthetic genotype data into an R object dataframe
 genotypes_df <- read.csv("../../common-disease-genomics-data/genotypes.csv")
+
 
 ```
 
@@ -104,18 +105,21 @@ my_indication <- select(phenotypes_df, c(subject_id, age_years, sex, ldl_mg_dl))
 my_genotype <- select(genotypes_df, c(subject_id, PCSK9_rs11591147))
 
 #join
-
+my_gene_indication_pair <- left_join(my_indication, my_genotype, by="subject_id")
 
 #rename your columns to something easier
-
+my_gene_indication_pair <- my_gene_indication_pair %>% rename(LDL = "ldl_mg_dl", PCSK9_genotype ="PCSK9_rs11591147", age= "age_years")
 
 #summarise the data subset by the three PCSK9 genotypes.
-
+my_summary <- my_gene_indication_pair %>%
+  group_by(PCSK9_genotype) %>%
+  summarise(across(c(age, LDL), list(mean=mean, sd=sd)))
 
 #print(my_summary)
 
 #perform some basic regression analyses
-
+model_crude <- lm(LDL ~ PCSK9_genotype + age + sex, data = my_gene_indication_pair)
+summary(model_crude)
 
 ```
 
@@ -130,6 +134,27 @@ tbl_regression(model_crude) |>
   bold_labels()
 
 
+```
+```{r}
+my_gene_indication_pair$LDL_binary <- as.integer(my_gene_indication_pair$LDL > 100)
+table(my_gene_indication_pair$PCSK9_genotype, my_gene_indication_pair$LDL_binary)
+
+model <- glm(LDL_binary ~PCSK9_genotype + age + sex, data = my_gene_indication_pair)
+summary (model)
+tbl_regression(model) |>
+  add_glance_source_note() |>          # adds R², F-stat, etc. as a footer
+  bold_p() |>                          # bolds p-values < 0.05
+  bold_labels()
+
+exp(coef(model))
+```
+
+```{r}
+my_gene_indication_pair$LDL_mmol <- my_gene_indication_pair$LDL / 38.67
+LDL_cutoff <- 4.0
+my_gene_indication_pair$LDL_binary_mmol <- as.integer(my_gene_indication_pair$LDL_mmol > LDL_cutoff)
+print (paste("This table shows how the number of people with high cholesterol (>", LDL_cutoff, "mmol.L-1) and low cholesterol are distributed accross the 3 PCSK9 genotypes (0, 1, 2)"))
+table (my_gene_indication_pair$PCSK9_genotype, my_gene_indication_pair$LDL_binary_mmol)
 ```
 
 
